@@ -119,6 +119,21 @@ int main() {
     engine.configure(Method::Telex, Charset::Unicode, o);
     check("vn ", "vn ");
 
+    // Gõ tắt cả khi đang tắt tiếng Việt: không bỏ dấu, nhưng vẫn mở gõ tắt.
+    o.macroEnabled = true;
+    o.macroInEnglish = true;
+    engine.configure(Method::Telex, Charset::Unicode, o);
+    engine.setVietnamese(false);
+    check("vn ", "việt nam ");
+    check("VN ", "VIỆT NAM ");
+    check("as ", "as ");
+    check("tieengs ", "tieengs ");
+    check("ko.", "không.");
+    engine.setVietnamese(true);
+    o.macroInEnglish = false;
+    o.macroEnabled = false;
+    engine.configure(Method::Telex, Charset::Unicode, o);
+
     // Chuyển mã khứ hồi
     const std::u16string s = u"Đường đến ngày Độc lập, tiếng Việt: ắằẳẵặ ỰỮỬ";
     for (int c = 0; c < (int)Charset::Count; c++) {

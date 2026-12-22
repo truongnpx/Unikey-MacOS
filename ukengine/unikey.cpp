@@ -79,6 +79,15 @@ int UnikeySetOutputCharset(int charset)
 }
 
 //--------------------------------------------
+void UnikeySetVietKey(int vietKey)
+{
+    if (pShMem->vietKey == (vietKey ? 1 : 0))
+        return;
+    pShMem->vietKey = vietKey ? 1 : 0;
+    MyKbEngine.reset();
+}
+
+//--------------------------------------------
 void UnikeySetOptions(UnikeyOptions *pOpt)
 {
   pShMem->options.freeMarking = pOpt->freeMarking;

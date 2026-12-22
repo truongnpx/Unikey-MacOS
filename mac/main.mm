@@ -24,6 +24,24 @@ static NSString *macroPath() {
     return [dir stringByAppendingPathComponent:@"macro.txt"];
 }
 
+// Tạo hoặc xóa LaunchAgent khởi động cùng macOS. Gọi cả khi khởi động để cập
+// nhật đường dẫn nếu ứng dụng được di chuyển sang thư mục khác.
+static void applyStartup() {
+    NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents"];
+    NSString *plist = [dir stringByAppendingPathComponent:@"com.luxkey.app.plist"];
+    if ([D() boolForKey:kStartup]) {
+        [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        NSDictionary *p = @{@"Label": @"com.luxkey.app",
+                            @"ProgramArguments": @[NSBundle.mainBundle.executablePath],
+                            @"RunAtLoad": @YES,
+                            @"LimitLoadToSessionType": @"Aqua"};
+        NSData *data = [NSPropertyListSerialization dataWithPropertyList:p format:NSPropertyListXMLFormat_v1_0 options:0 error:nil];
+        [data writeToFile:plist atomically:YES];
+    } else if ([NSFileManager.defaultManager fileExistsAtPath:plist]) {
+        [NSFileManager.defaultManager removeItemAtPath:plist error:nil];
+    }
+}
+
 #pragma mark - Bộ gõ
 
 @interface Typer : NSObject
@@ -102,7 +120,9 @@ static CGEventRef tapCallback(CGEventTapProxy, CGEventType type, CGEventRef ev, 
         dispatch_async(dispatch_get_main_queue(), ^{ [T toggle]; });
         return NULL;
     }
-    if (!T.viet) return ev;
+    // Khi tắt tiếng Việt vẫn phải đi qua lõi nếu bật "Gõ tắt cả khi tắt tiếng Việt".
+    BOOL macroOnly = [D() boolForKey:kMacro] && [D() boolForKey:kMacroEn];
+    if (!T.viet && !macroOnly) return ev;
     if (ctrl || cmd || alt) { gEngine->reset(); return ev; }
 
     switch (code) {
@@ -183,6 +203,7 @@ static CGEventRef tapCallback(CGEventTapProxy, CGEventType type, CGEventRef ev, 
 @property(strong) NSPopUpButton *hotkey;
 @property(strong) NSTextField *statusLabel;
 - (void)refreshStatus;
+- (void)syncFromDefaults;
 @end
 
 @implementation MainWindow
@@ -325,19 +346,22 @@ static NSButton *check(NSString *title, NSRect r, NSString *key, id target, SEL 
     [d setInteger:self.method.indexOfSelectedItem forKey:kMethod];
     [d setInteger:self.hotkey.indexOfSelectedItem forKey:kHotkey];
     for (NSString *k in self.checks) [d setBool:self.checks[k].state == NSControlStateValueOn forKey:k];
-    [self applyStartup];
+    applyStartup();
     [Typer.shared reloadSettings];
 }
 
-- (void)applyStartup {
-    NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents"];
-    NSString *plist = [dir stringByAppendingPathComponent:@"com.luxkey.app.plist"];
-    if ([D() boolForKey:kStartup]) {
-        [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-        NSDictionary *p = @{@"Label": @"com.luxkey.app", @"ProgramArguments": @[NSBundle.mainBundle.executablePath],
-                            @"RunAtLoad": @YES};
-        [p writeToFile:plist atomically:YES];
-    } else [NSFileManager.defaultManager removeItemAtPath:plist error:nil];
+// Đồng bộ giao diện với NSUserDefaults (khi đổi bảng mã / kiểu gõ từ menu).
+- (void)syncFromDefaults {
+    NSUserDefaults *d = D();
+    NSInteger cs = [d integerForKey:kCharset], me = [d integerForKey:kMethod], hk = [d integerForKey:kHotkey];
+    if (cs < 0 || cs >= (NSInteger)lux::Charset::Count) cs = 0;
+    if (me < 0 || me >= (NSInteger)lux::Method::Count) me = 0;
+    if (hk < 0 || hk > 1) hk = 0;
+    [self.charset selectItemAtIndex:cs];
+    [self.method selectItemAtIndex:me];
+    [self.hotkey selectItemAtIndex:hk];
+    for (NSString *k in self.checks) self.checks[k].state = [d boolForKey:k] ? NSControlStateValueOn : NSControlStateValueOff;
+    [self setExpanded:[d boolForKey:kExpanded] animate:NO];
 }
 
 - (void)editMacro:(id)s {
@@ -450,12 +474,17 @@ static NSImage *iconFor(BOOL viet, BOOL active) {
     BOOL trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
     if (!(trusted && [Typer.shared start])) [self waitForPermission];
 
+    applyStartup(); // làm mới đường dẫn LaunchAgent nếu có bật khởi động cùng macOS
+
     self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     self.item.button.target = self;
     self.item.button.action = @selector(statusClicked:);
     [self.item.button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
     [self refreshIcon];
     [NSNotificationCenter.defaultCenter addObserverForName:kStateChanged object:nil queue:nil usingBlock:^(NSNotification *) { [self refreshIcon]; }];
+    // Quay lại ứng dụng (ví dụ sau khi sửa bảng gõ tắt trong TextEdit) thì nạp lại cài đặt + gõ tắt.
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil
+                                                 usingBlock:^(NSNotification *) { [Typer.shared reloadSettings]; }];
 
     self.main = [MainWindow new];
     [self refreshIcon];
@@ -466,20 +495,76 @@ static NSImage *iconFor(BOOL viet, BOOL active) {
 
 - (void)waitForPermission { /* bộ đếm giờ 1 giây ở applicationDidFinishLaunching sẽ thử lại */ }
 
+static NSMenuItem *addItem(NSMenu *m, NSString *title, SEL action, id target, NSString *key) {
+    NSMenuItem *i = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:key ?: @""];
+    i.target = target;
+    [m addItem:i];
+    return i;
+}
+
 - (void)statusClicked:(id)s {
     NSEvent *e = NSApp.currentEvent;
     if (![Typer active]) { [self showMain]; [Typer.shared start]; [self refreshIcon]; return; }
     if (e.type == NSEventTypeRightMouseUp || (e.modifierFlags & NSEventModifierFlagControl)) {
+        NSUserDefaults *d = D();
         NSMenu *m = [NSMenu new];
-        [m addItemWithTitle:Typer.shared.viet ? @"Chuyển sang tiếng Anh (E)" : @"Chuyển sang tiếng Việt (V)" action:@selector(toggleViet) keyEquivalent:@""];
+        [m setAutoenablesItems:NO];
+        addItem(m, Typer.shared.viet ? @"Chuyển sang tiếng Anh (E)" : @"Chuyển sang tiếng Việt (V)", @selector(toggleViet), self, @"");
         [m addItem:NSMenuItem.separatorItem];
-        [m addItemWithTitle:@"Bảng điều khiển…" action:@selector(showMain) keyEquivalent:@""];
-        [m addItemWithTitle:@"Công cụ chuyển mã…" action:@selector(showToolkit) keyEquivalent:@""];
+
+        // Chọn nhanh bảng mã
+        NSMenuItem *csItem = [[NSMenuItem alloc] initWithTitle:@"Bảng mã" action:nil keyEquivalent:@""];
+        NSMenu *csMenu = [NSMenu new];
+        NSInteger curCs = [d integerForKey:kCharset];
+        for (int i = 0; i < (int)lux::Charset::Count; i++) {
+            NSMenuItem *it = addItem(csMenu, @(lux::charsetName((lux::Charset)i)), @selector(setCharsetFromMenu:), self, @"");
+            it.tag = i;
+            it.state = (i == curCs) ? NSControlStateValueOn : NSControlStateValueOff;
+        }
+        csItem.submenu = csMenu;
+        [m addItem:csItem];
+
+        // Chọn nhanh kiểu gõ
+        NSMenuItem *meItem = [[NSMenuItem alloc] initWithTitle:@"Kiểu gõ" action:nil keyEquivalent:@""];
+        NSMenu *meMenu = [NSMenu new];
+        NSInteger curMe = [d integerForKey:kMethod];
+        for (int i = 0; i < (int)lux::Method::Count; i++) {
+            NSMenuItem *it = addItem(meMenu, @(lux::methodName((lux::Method)i)), @selector(setMethodFromMenu:), self, @"");
+            it.tag = i;
+            it.state = (i == curMe) ? NSControlStateValueOn : NSControlStateValueOff;
+        }
+        meItem.submenu = meMenu;
+        [m addItem:meItem];
+
         [m addItem:NSMenuItem.separatorItem];
-        [m addItemWithTitle:@"Kết thúc LuxKey" action:@selector(terminate:) keyEquivalent:@"q"];
-        for (NSMenuItem *i in m.itemArray) if (i.action != @selector(terminate:)) i.target = self; else i.target = NSApp;
+        addItem(m, @"Bảng điều khiển…", @selector(showMain), self, @"");
+        addItem(m, @"Công cụ chuyển mã…", @selector(showToolkit), self, @"");
+        addItem(m, @"Giới thiệu LuxKey", @selector(about:), self, @"");
+        [m addItem:NSMenuItem.separatorItem];
+        addItem(m, @"Kết thúc LuxKey", @selector(terminate:), NSApp, @"q");
         [NSMenu popUpContextMenu:m withEvent:e forView:self.item.button];
     } else [self toggleViet];
+}
+
+- (void)setCharsetFromMenu:(NSMenuItem *)s {
+    [D() setInteger:s.tag forKey:kCharset];
+    [Typer.shared reloadSettings];
+    [self.main syncFromDefaults];
+}
+- (void)setMethodFromMenu:(NSMenuItem *)s {
+    [D() setInteger:s.tag forKey:kMethod];
+    [Typer.shared reloadSettings];
+    [self.main syncFromDefaults];
+}
+- (void)about:(id)s {
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    NSAlert *a = [NSAlert new];
+    a.messageText = [NSString stringWithFormat:@"LuxKey %@", info[@"CFBundleShortVersionString"] ?: @"1.0.0"];
+    a.informativeText = @"Bộ gõ tiếng Việt cho macOS, giao diện theo UniKey bản Windows.\n"
+                        @"Lõi xử lý: UniKey (ukengine) của Phạm Kim Long.\n"
+                        @"Giấy phép: GPL-2.0-or-later.";
+    [NSApp activateIgnoringOtherApps:YES];
+    [a runModal];
 }
 
 - (void)toggleViet { [Typer.shared toggle]; }

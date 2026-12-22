@@ -43,6 +43,7 @@ public:
 
 private:
     Result collect(bool isBreak);
+    bool macroOnly() const; // tắt tiếng Việt nhưng vẫn chạy gõ tắt
     Method method_ = Method::Telex;
     Charset charset_ = Charset::Unicode;
     Options opt_;

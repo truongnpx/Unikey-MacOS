@@ -112,12 +112,18 @@ void Engine::configure(Method m, Charset c, const Options &o) {
     static const UkInputMethod im[] = {UkTelex, UkVni, UkViqr, UkSimpleTelex};
     UnikeySetInputMethod(im[(int)m]);
     UnikeySetOutputCharset(kIds[(int)c]);
+    UnikeySetVietKey(viet_ ? 1 : 0);
     reset();
 }
 
 void Engine::setVietnamese(bool on) {
     viet_ = on;
+    UnikeySetVietKey(on ? 1 : 0);
     reset();
+}
+
+bool Engine::macroOnly() const {
+    return !viet_ && opt_.macroEnabled && opt_.macroInEnglish;
 }
 
 void Engine::reset() { UnikeyResetBuf(); }
@@ -135,7 +141,7 @@ Result Engine::collect(bool isBreak) {
 
 Result Engine::key(char32_t ch, bool shift, bool capsLock) {
     // Chỉ ASCII mới tham gia ghép chữ; ký tự khác ngắt từ.
-    if (!viet_ || ch > 126 || (ch < 32 && ch != 9 && ch != 13)) {
+    if ((!viet_ && !macroOnly()) || ch > 126 || (ch < 32 && ch != 9 && ch != 13)) {
         reset();
         return Result();
     }
@@ -156,7 +162,7 @@ Result Engine::key(char32_t ch, bool shift, bool capsLock) {
 
 Result Engine::backspace() {
     Result r;
-    if (!viet_) return r;
+    if (!viet_ && !macroOnly()) return r;
     UnikeyBackspacePress();
     r = collect(false);
     // Chỉ xóa đúng một đơn vị và không viết lại gì: để phím gốc tự làm.

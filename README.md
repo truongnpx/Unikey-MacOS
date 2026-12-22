@@ -4,8 +4,9 @@ Giao diện theo UniKey bản Windows (hộp Điều khiển: Bảng mã, Kiểu
 Lõi xử lý là mã nguồn mở UniKey (`ukengine/`, tác giả Phạm Kim Long, GPL-2.0-or-later).
 
 - Kiểu gõ: Telex, VNI, VIQR, Telex đơn giản. Bảng mã: Unicode, Unicode tổ hợp, TCVN3, VNI Windows, VIQR, VPS, VISCII, BK HCM 1/2, Vietware-F/X.
-- Phím chuyển V/E: Ctrl+Shift hoặc Option+Z. Bấm biểu tượng trên thanh menu để đổi, bấm phải để mở menu.
-- Cần cấp quyền **Trợ năng** (và Giám sát đầu vào nếu macOS hỏi) tại Cài đặt Hệ thống → Quyền riêng tư & Bảo mật.
+- Phím chuyển V/E: Ctrl+Shift hoặc Option+Z. Bấm biểu tượng trên thanh menu để đổi, bấm phải để mở menu (đổi nhanh bảng mã, kiểu gõ, mở bảng điều khiển, công cụ chuyển mã, cấp quyền Trợ năng, giới thiệu).
+- Gõ tắt: sửa bảng gõ tắt trong TextEdit (hoặc ứng dụng văn bản khác) rồi quay lại LuxKey — bảng gõ tắt được nạp lại tự động. Tùy chọn "Gõ tắt cả khi tắt tiếng Việt" cho phép gõ tắt trong chế độ tiếng Anh mà không bỏ dấu.
+- Cần cấp quyền **Trợ năng** (và Giám sát đầu vào nếu macOS hỏi) tại Cài đặt Hệ thống → Quyền riêng tư & Bảo mật. Có thể mở nhanh trang này từ menu chuột phải của biểu tượng LuxKey.
 
 ## Build
     scripts/test.sh        # kiểm thử lõi (Linux/macOS)

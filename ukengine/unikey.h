@@ -102,6 +102,11 @@ extern "C" {
   // void UnikeySetOutputUTF8();
   int UnikeySetOutputCharset(int charset);
 
+  // LuxKey: bật/tắt xử lý tiếng Việt trong lõi. Khi tắt, gõ tắt vẫn có thể
+  // hoạt động nếu options.macroEnabled được bật (dùng cho "Gõ tắt cả khi
+  // tắt tiếng Việt").
+  void UnikeySetVietKey(int vietKey);
+
   int UnikeyLoadMacroTable(const char *fileName);
   int UnikeyLoadUserKeyMap(const char *fileName);
 
