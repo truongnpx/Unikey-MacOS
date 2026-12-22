@@ -94,7 +94,7 @@ static CGEventRef tapCallback(CGEventTapProxy, CGEventType type, CGEventRef ev, 
     }
     if (type != kCGEventKeyDown) return ev;
     gCtrlShiftArmed = NO;
-    int64_t code = CGEventGetIntegerValueField(ev, kCGEventKeyboardEventKeycode);
+    int64_t code = CGEventGetIntegerValueField(ev, kCGKeyboardEventKeycode);
 
     // Option+Z: đổi V/E (phím chuyển thứ hai, giống Alt+Z của UniKey)
     if (alt && !ctrl && !cmd && code == 6 && [D() integerForKey:kHotkey] == 1) {
@@ -391,7 +391,7 @@ static NSImage *iconFor(BOOL viet) {
         [s drawAtPoint:NSMakePoint((r.size.width - sz.width) / 2, (r.size.height - sz.height) / 2) withAttributes:a];
         return YES;
     }];
-    img.template = NO;
+    [img setTemplate:NO];
     return img;
 }
 
