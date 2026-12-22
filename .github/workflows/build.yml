@@ -52,10 +52,20 @@ jobs:
           path: |
             dist/*.pkg
             dist/*.dmg
-      - name: Phát hành (khi đẩy tag vX.Y.Z)
+      - name: Phát hành (đẩy tag vX.Y.Z)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          files: |
+            dist/*.pkg
+            dist/*.dmg
+      - name: Phát hành bản dựng mới nhất (đẩy lên main)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: LuxKey 1.0.${{ github.run_number }}
+          body: "Bản dựng tự động từ nhánh main. Ký tạm (ad-hoc), chưa công chứng Apple: lần đầu mở hãy vào Cài đặt Hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở."
           files: |
             dist/*.pkg
             dist/*.dmg
