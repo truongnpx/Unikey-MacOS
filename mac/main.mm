@@ -32,6 +32,7 @@ static NSString *macroPath() {
 - (void)reloadSettings;
 - (BOOL)start;
 - (void)toggle;
++ (BOOL)active;
 @end
 
 static std::unique_ptr<lux::Engine> gEngine;
@@ -151,8 +152,15 @@ static CGEventRef tapCallback(CGEventTapProxy, CGEventType type, CGEventRef ev, 
     [NSNotificationCenter.defaultCenter postNotificationName:kStateChanged object:nil];
 }
 
++ (BOOL)active { return gTap && CGEventTapIsEnabled(gTap); }
+
 - (BOOL)start {
     if (gTap) return YES;
+    // macOS mới yêu cầu thêm quyền "Giám sát đầu vào" và "gửi phím" ngoài Trợ năng.
+    if (@available(macOS 10.15, *)) {
+        if (!CGPreflightListenEventAccess()) CGRequestListenEventAccess();
+        if (!CGPreflightPostEventAccess()) CGRequestPostEventAccess();
+    }
     CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventFlagsChanged) |
                        CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown) |
                        CGEventMaskBit(kCGEventOtherMouseDown);
@@ -173,6 +181,8 @@ static CGEventRef tapCallback(CGEventTapProxy, CGEventType type, CGEventRef ev, 
 @property(strong) NSButton *expandBtn;
 @property(strong) NSBox *optionsBox;
 @property(strong) NSPopUpButton *hotkey;
+@property(strong) NSTextField *statusLabel;
+- (void)refreshStatus;
 @end
 
 @implementation MainWindow
@@ -228,6 +238,11 @@ static NSButton *check(NSString *title, NSRect r, NSString *key, id target, SEL 
         if (i == 2) self.expandBtn = b;
         if (i == 0) b.keyEquivalent = @"\r";
     }
+    self.statusLabel = label(@"", NSMakeRect(12, 44, 255, 18));
+    [v addSubview:self.statusLabel];
+    NSButton *perm = [NSButton buttonWithTitle:@"Cấp quyền…" target:self action:@selector(openPermissions:)];
+    perm.frame = NSMakeRect(10, 12, 110, 26);
+    [v addSubview:perm];
     NSButton *conv = [NSButton buttonWithTitle:@"Công cụ…" target:self action:@selector(openToolkit:)];
     conv.frame = NSMakeRect(272, 56, 98, 28);
     [v addSubview:conv];
@@ -273,6 +288,25 @@ static NSButton *check(NSString *title, NSRect r, NSString *key, id target, SEL 
     [self.window setFrame:f display:YES animate:a];
     self.expandBtn.title = e ? @"Thu gọn" : @"Mở rộng";
     [D() setBool:e forKey:kExpanded];
+}
+
+- (void)refreshStatus {
+    BOOL on = [Typer active];
+    self.statusLabel.stringValue = on ? @"● Đang hoạt động" : @"○ Chưa có quyền gõ — bấm Cấp quyền";
+    self.statusLabel.textColor = on ? NSColor.systemGreenColor : NSColor.systemRedColor;
+}
+
+- (void)openPermissions:(id)s {
+    [Typer.shared start];
+    NSAlert *a = [NSAlert new];
+    a.messageText = @"Cấp quyền cho LuxKey";
+    a.informativeText = @"Trong Cài đặt Hệ thống → Quyền riêng tư & Bảo mật, bật LuxKey ở cả hai mục: Trợ năng và Giám sát đầu vào.\n\nNếu LuxKey đã được bật mà vẫn không gõ được (thường sau khi cài bản mới): chọn LuxKey, bấm dấu −, rồi thêm lại bằng dấu +, sau đó mở lại LuxKey.";
+    [a addButtonWithTitle:@"Mở mục Trợ năng"];
+    [a addButtonWithTitle:@"Mở mục Giám sát đầu vào"];
+    [a addButtonWithTitle:@"Đóng"];
+    NSModalResponse r = [a runModal];
+    NSString *u = r == NSAlertFirstButtonReturn ? @"Privacy_Accessibility" : r == NSAlertSecondButtonReturn ? @"Privacy_ListenEvent" : nil;
+    if (u) [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:[@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:u]]];
 }
 
 - (void)expand:(id)s { [self setExpanded:![D() boolForKey:kExpanded] animate:YES]; }
@@ -379,14 +413,14 @@ static NSButton *check(NSString *title, NSRect r, NSString *key, id target, SEL 
 
 @implementation AppDelegate
 
-static NSImage *iconFor(BOOL viet) {
+static NSImage *iconFor(BOOL viet, BOOL active) {
     NSImage *img = [NSImage imageWithSize:NSMakeSize(20, 16) flipped:NO drawingHandler:^BOOL(NSRect r) {
-        NSColor *bg = viet ? [NSColor colorWithSRGBRed:0.80 green:0.10 blue:0.10 alpha:1]
+        NSColor *bg = !active ? NSColor.systemGrayColor : viet ? [NSColor colorWithSRGBRed:0.80 green:0.10 blue:0.10 alpha:1]
                            : [NSColor colorWithSRGBRed:0.12 green:0.30 blue:0.75 alpha:1];
         [bg setFill];
         [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, 1, 0) xRadius:3 yRadius:3] fill];
         NSDictionary *a = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:12], NSForegroundColorAttributeName: NSColor.whiteColor};
-        NSString *s = viet ? @"V" : @"E";
+        NSString *s = !active ? @"!" : viet ? @"V" : @"E";
         NSSize sz = [s sizeWithAttributes:a];
         [s drawAtPoint:NSMakePoint((r.size.width - sz.width) / 2, (r.size.height - sz.height) / 2) withAttributes:a];
         return YES;
@@ -396,8 +430,10 @@ static NSImage *iconFor(BOOL viet) {
 }
 
 - (void)refreshIcon {
-    self.item.button.image = iconFor(Typer.shared.viet);
-    self.item.button.toolTip = Typer.shared.viet ? @"LuxKey: tiếng Việt" : @"LuxKey: tiếng Anh";
+    BOOL on = [Typer active];
+    self.item.button.image = iconFor(Typer.shared.viet, on);
+    self.item.button.toolTip = !on ? @"LuxKey: CHƯA có quyền gõ. Bấm để xem hướng dẫn." : Typer.shared.viet ? @"LuxKey: tiếng Việt" : @"LuxKey: tiếng Anh";
+    [self.main refreshStatus];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
@@ -405,6 +441,10 @@ static NSImage *iconFor(BOOL viet) {
         kRestore: @YES, kMacro: @NO, kMacroEn: @NO, kHotkey: @0, kStartup: @NO, kExpanded: @NO, kSound: @NO}];
     Typer.shared.viet = [D() boolForKey:kViet];
     [Typer.shared reloadSettings];
+    [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *) {
+        if (![Typer active]) { if (gTap) CGEventTapEnable(gTap, true); else if (AXIsProcessTrusted()) [Typer.shared start]; }
+        [self refreshIcon];
+    }];
 
     NSDictionary *opts = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
     BOOL trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
@@ -418,20 +458,17 @@ static NSImage *iconFor(BOOL viet) {
     [NSNotificationCenter.defaultCenter addObserverForName:kStateChanged object:nil queue:nil usingBlock:^(NSNotification *) { [self refreshIcon]; }];
 
     self.main = [MainWindow new];
+    [self refreshIcon];
     BOOL first = ![D() boolForKey:@"launched"];
     [D() setBool:YES forKey:@"launched"];
-    if (first) [self showMain];
+    if (first || ![Typer active]) [self showMain];
 }
 
-- (void)waitForPermission {
-    // Quyền Trợ năng có thể được cấp sau; thử lại mỗi giây.
-    [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t) {
-        if (AXIsProcessTrusted() && [Typer.shared start]) [t invalidate];
-    }];
-}
+- (void)waitForPermission { /* bộ đếm giờ 1 giây ở applicationDidFinishLaunching sẽ thử lại */ }
 
 - (void)statusClicked:(id)s {
     NSEvent *e = NSApp.currentEvent;
+    if (![Typer active]) { [self showMain]; [Typer.shared start]; [self refreshIcon]; return; }
     if (e.type == NSEventTypeRightMouseUp || (e.modifierFlags & NSEventModifierFlagControl)) {
         NSMenu *m = [NSMenu new];
         [m addItemWithTitle:Typer.shared.viet ? @"Chuyển sang tiếng Anh (E)" : @"Chuyển sang tiếng Việt (V)" action:@selector(toggleViet) keyEquivalent:@""];
