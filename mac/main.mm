@@ -257,15 +257,6 @@ static void relaunchApp() {
 static void openPane(NSString *pane) {
     [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:[@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:pane]]];
 }
-static void applyStartup() {
-    NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents"];
-    NSString *plist = [dir stringByAppendingPathComponent:@"com.luxkey.app.plist"];
-    if ([D() boolForKey:kStartup]) {
-        [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-        NSDictionary *p = @{@"Label": @"com.luxkey.app", @"ProgramArguments": @[NSBundle.mainBundle.executablePath], @"RunAtLoad": @YES};
-        [p writeToFile:plist atomically:YES];
-    } else [NSFileManager.defaultManager removeItemAtPath:plist error:nil];
-}
 static NSWindow *makeWindow(CGFloat w, NSString *title) {
     NSWindow *win = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, w, 400)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView
@@ -327,7 +318,7 @@ static void fitWindow(NSWindow *win, NSStackView *root, CGFloat w) {
     NSButton *fix = [NSButton buttonWithTitle:@"Cấp quyền" target:self action:@selector(openPermissions:)];
     fix.bezelStyle = NSBezelStyleRounded; fix.controlSize = NSControlSizeSmall;
     NSImageView *warn = [NSImageView imageViewWithImage:symbol(@"exclamationmark.triangle.fill", 16)];
-    warn.contentTintColor = NSColor.systemOrange;
+    warn.contentTintColor = NSColor.systemOrangeColor;
     NSTextField *wt = text(@"Cần cấp quyền để gõ được tiếng Việt.", 12, NSFontWeightMedium, nil);
     [wt setContentHuggingPriority:200 forOrientation:NSLayoutConstraintOrientationHorizontal];
     self.banner = card(@[hstack(@[warn, wt, fix], 8)], CW);
@@ -605,11 +596,15 @@ static NSImage *iconFor(BOOL viet, BOOL active) {
         kRestore: @YES, kMacro: @NO, kMacroEn: @NO, kHotkey: @0, kStartup: @NO, kSound: @NO}];
     Typer.shared.viet = [D() boolForKey:kViet];
     [Typer.shared reloadSettings];
+    applyStartup(); // làm mới đường dẫn LaunchAgent nếu có bật khởi động cùng macOS
 
     self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     NSMenu *menu = [NSMenu new]; menu.delegate = self; menu.autoenablesItems = NO;
     self.item.menu = menu;
 
+    // Quay lại ứng dụng (ví dụ sau khi sửa bảng gõ tắt trong TextEdit) thì nạp lại cài đặt + gõ tắt.
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil
+                                                 usingBlock:^(NSNotification *) { [Typer.shared reloadSettings]; }];
     self.main = [MainWindow new];
     [NSNotificationCenter.defaultCenter addObserverForName:kStateChanged object:nil queue:nil usingBlock:^(NSNotification *) { [self refreshAll]; }];
 
@@ -659,6 +654,7 @@ static NSImage *iconFor(BOOL viet, BOOL active) {
     [m addItem:NSMenuItem.separatorItem];
     [self item:m title:@"Bảng điều khiển…" sel:@selector(showMain) tag:0 on:NO];
     [self item:m title:@"Công cụ chuyển mã…" sel:@selector(showToolkit) tag:0 on:NO];
+    [self item:m title:@"Giới thiệu LuxKey" sel:@selector(about:) tag:0 on:NO];
     [m addItem:NSMenuItem.separatorItem];
     NSMenuItem *q = [m addItemWithTitle:@"Thoát LuxKey" action:@selector(terminate:) keyEquivalent:@"q"]; q.target = NSApp;
 }
@@ -673,6 +669,14 @@ static NSImage *iconFor(BOOL viet, BOOL active) {
 - (void)pickCharset:(NSMenuItem *)i { [D() setInteger:i.tag forKey:kCharset]; [Typer.shared reloadSettings]; [self refreshAll]; }
 - (void)toggleMacro { [D() setBool:![D() boolForKey:kMacro] forKey:kMacro]; [Typer.shared reloadSettings]; [self refreshAll]; }
 
+- (void)about:(id)s {
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    NSAlert *a = [NSAlert new];
+    a.messageText = [NSString stringWithFormat:@"LuxKey %@", info[@"CFBundleShortVersionString"] ?: @"1.0.0"];
+    a.informativeText = @"Bộ gõ tiếng Việt cho macOS, giao diện theo UniKey bản Windows.\nLõi xử lý: UniKey (ukengine) của Phạm Kim Long.\nGiấy phép: GPL-2.0-or-later.";
+    [NSApp activateIgnoringOtherApps:YES];
+    [a runModal];
+}
 - (void)showMain { [NSApp activateIgnoringOtherApps:YES]; [self.main refresh]; [self.main showWindow:nil]; }
 - (void)showPermissions { if (!self.perm) self.perm = [PermWindow new]; [NSApp activateIgnoringOtherApps:YES]; [self.perm refresh]; [self.perm showWindow:nil]; }
 - (void)showToolkit { if (!self.toolkit) self.toolkit = [Toolkit new]; [NSApp activateIgnoringOtherApps:YES]; [self.toolkit showWindow:nil]; }
