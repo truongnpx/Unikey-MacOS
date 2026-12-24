@@ -1,0 +1,42 @@
+name: Thử lại job macOS chưa được cấp runner
+
+on:
+  workflow_run:
+    workflows: ["Build LuxKey (macOS)"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 8
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kiểm tra job có thực sự chưa chạy bước nào
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest")
+          # Chỉ thử lại khi mọi job đều chưa có bước nào (GitHub chưa cấp runner).
+          if echo "$jobs" | jq -e '(.jobs | length) > 0 and all(.jobs[]; (.steps | length) == 0)' >/dev/null; then
+            echo "retry=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "retry=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Thử lại workflow
+        if: steps.check.outputs.retry == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: gh run rerun "$RUN_ID" --repo "$REPO"
