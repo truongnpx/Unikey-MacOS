@@ -55,37 +55,53 @@ static void applyStartup() {
 
 static std::unique_ptr<lux::Engine> gEngine;
 static CFMachPortRef gTap;
+static CGEventSourceRef gEventSource;
 static BOOL gCtrlShiftArmed;
 static NSString *const kStateChanged = @"LuxKeyStateChanged";
 
-static void postKey(CGKeyCode code, BOOL down) {
-    CGEventRef e = CGEventCreateKeyboardEvent(NULL, code, down);
+// Nguồn sự kiện riêng để bàn phím ảo không bị trộn với trạng thái phím thật.
+static CGEventSourceRef eventSource() {
+    if (!gEventSource) gEventSource = CGEventSourceCreate(kCGEventSourceStatePrivate);
+    return gEventSource;
+}
+
+// Đăng sự kiện qua proxy của event tap để nó được xếp ngay sau sự kiện đang xử lý,
+// trước các phím người dùng đã bấm tiếp theo. Nếu dùng CGEventPost thông thường,
+// khi gõ nhanh các phím xóa lùi / chữ chèn thêm có thể bị xếp sau phím kế tiếp và
+// làm lệch nội dung (mất chữ phía trước, dấu bị đặt sai).
+static void postKey(CGEventTapProxy proxy, CGKeyCode code, BOOL down) {
+    CGEventRef e = CGEventCreateKeyboardEvent(eventSource(), code, down);
     CGEventSetIntegerValueField(e, kCGEventSourceUserData, kSelfTag);
     CGEventSetFlags(e, 0);
-    CGEventPost(kCGSessionEventTap, e);
+    CGEventTapPostEvent(proxy, e);
     CFRelease(e);
 }
 
-static void sendResult(const lux::Result &r) {
-    for (int i = 0; i < r.backspaces; i++) { postKey(51, YES); postKey(51, NO); }
-    const std::u16string &t = r.text;
-    // Gửi theo từng đoạn nhỏ, mỗi đoạn là một sự kiện bàn phím chứa chuỗi Unicode.
-    for (size_t i = 0; i < t.size(); i += 16) {
-        size_t n = std::min<size_t>(16, t.size() - i);
-        // Không cắt giữa cặp thay thế (surrogate).
-        if (i + n < t.size() && t[i + n - 1] >= 0xD800 && t[i + n - 1] < 0xDC00) n--;
-        for (int down = 1; down >= 0; down--) {
-            CGEventRef e = CGEventCreateKeyboardEvent(NULL, 0, down);
-            CGEventSetIntegerValueField(e, kCGEventSourceUserData, kSelfTag);
-            CGEventKeyboardSetUnicodeString(e, n, (const UniChar *)t.data() + i);
-            CGEventSetFlags(e, 0);
-            CGEventPost(kCGSessionEventTap, e);
-            CFRelease(e);
-        }
+static void postChar(CGEventTapProxy proxy, const UniChar *chars, size_t n) {
+    for (int down = 1; down >= 0; down--) {
+        CGEventRef e = CGEventCreateKeyboardEvent(eventSource(), 0, down);
+        CGEventSetIntegerValueField(e, kCGEventSourceUserData, kSelfTag);
+        CGEventKeyboardSetUnicodeString(e, (UniCharCount)n, chars);
+        CGEventSetFlags(e, 0);
+        CGEventTapPostEvent(proxy, e);
+        CFRelease(e);
     }
 }
 
-static CGEventRef tapCallback(CGEventTapProxy, CGEventType type, CGEventRef ev, void *) {
+static void sendResult(CGEventTapProxy proxy, const lux::Result &r) {
+    for (int i = 0; i < r.backspaces; i++) { postKey(proxy, 51, YES); postKey(proxy, 51, NO); }
+    const std::u16string &t = r.text;
+    // Gửi từng ký tự riêng để mọi ứng dụng đều nhận đủ (một số app chỉ lấy ký tự
+    // đầu tiên trong chuỗi Unicode của một sự kiện). Giữ cặp surrogate đi liền nhau.
+    for (size_t i = 0; i < t.size();) {
+        size_t n = 1;
+        if (t[i] >= 0xD800 && t[i] < 0xDC00 && i + 1 < t.size()) n = 2;
+        postChar(proxy, (const UniChar *)t.data() + i, n);
+        i += n;
+    }
+}
+
+static CGEventRef tapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef ev, void *) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         if (gTap) CGEventTapEnable(gTap, true);
         return ev;
@@ -129,7 +145,7 @@ static CGEventRef tapCallback(CGEventTapProxy, CGEventType type, CGEventRef ev, 
     case 51: { // Delete (xóa lùi)
         lux::Result r = gEngine->backspace();
         if (!r.handled) return ev;
-        sendResult(r);
+        sendResult(proxy, r);
         return NULL;
     }
     case 123: case 124: case 125: case 126: case 115: case 119: case 116: case 121: // mũi tên, Home/End, PgUp/PgDn
@@ -145,8 +161,8 @@ static CGEventRef tapCallback(CGEventTapProxy, CGEventType type, CGEventRef ev, 
     if (ch == 0x0D || ch == 0x03) ch = 13;
     lux::Result r = gEngine->key(ch, shift, caps);
     if (!r.handled) return ev;
-    sendResult(r);
-    if (r.passKey) { postKey((CGKeyCode)code, YES); postKey((CGKeyCode)code, NO); }
+    sendResult(proxy, r);
+    if (r.passKey) { postKey(proxy, (CGKeyCode)code, YES); postKey(proxy, (CGKeyCode)code, NO); }
     return NULL;
 }
 

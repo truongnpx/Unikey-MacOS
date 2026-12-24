@@ -40,6 +40,16 @@ static void check(const std::string &keys, const std::string &want) {
     }
 }
 
+// Kiểm tra âm tiết gốc và đủ 5 thanh: sắc, huyền, hỏi, ngã, nặng.
+static void checkToneSeries(const char *baseKeys, const char *baseWant,
+                            const char *sac, const char *huyen, const char *hoi,
+                            const char *nga, const char *nang) {
+    check(baseKeys, baseWant);
+    static const char *toneKeys[] = {"s", "f", "r", "x", "j"};
+    const char *toned[] = {sac, huyen, hoi, nga, nang};
+    for (int i = 0; i < 5; i++) check(std::string(baseKeys) + toneKeys[i], toned[i]);
+}
+
 int main() {
     Engine engine;
     E = &engine;
@@ -68,9 +78,151 @@ int main() {
     check("xin,chaof.", "xin,chào.");
     check("hello123", "hello123");
 
+    // Kiểm thử diện rộng: đủ 12 nguyên âm × 6 thanh, 27 phụ âm đầu, 8 phụ âm cuối
+    // và các cụm nguyên âm khó (iê, uô, ươ, uy, uyê, uyu, yê, oai, oay, oeo...).
+    struct VowelCase {
+        const char *keys, *plain, *coda;
+        const char *tones[5];
+    };
+    static const VowelCase vowelCases[] = {
+        {"a",  "a",  "",  {"á", "à", "ả", "ã", "ạ"}},
+        {"aw", "ă",  "n", {"ắ", "ằ", "ẳ", "ẵ", "ặ"}},
+        {"aa", "â",  "n", {"ấ", "ầ", "ẩ", "ẫ", "ậ"}},
+        {"e",  "e",  "",  {"é", "è", "ẻ", "ẽ", "ẹ"}},
+        {"ee", "ê",  "",  {"ế", "ề", "ể", "ễ", "ệ"}},
+        {"i",  "i",  "",  {"í", "ì", "ỉ", "ĩ", "ị"}},
+        {"o",  "o",  "",  {"ó", "ò", "ỏ", "õ", "ọ"}},
+        {"oo", "ô",  "",  {"ố", "ồ", "ổ", "ỗ", "ộ"}},
+        {"ow", "ơ",  "",  {"ớ", "ờ", "ở", "ỡ", "ợ"}},
+        {"u",  "u",  "",  {"ú", "ù", "ủ", "ũ", "ụ"}},
+        {"uw", "ư",  "",  {"ứ", "ừ", "ử", "ữ", "ự"}},
+        {"y",  "y",  "",  {"ý", "ỳ", "ỷ", "ỹ", "ỵ"}},
+    };
+    static const char *toneKeys[] = {"s", "f", "r", "x", "j"};
+    for (const auto &v : vowelCases) {
+        check(std::string("b") + v.keys + v.coda, std::string("b") + v.plain + v.coda);
+        for (int i = 0; i < 5; i++)
+            check(std::string("b") + v.keys + v.coda + toneKeys[i],
+                  std::string("b") + v.tones[i] + v.coda);
+    }
+
+    struct SeriesCase {
+        const char *baseKeys, *baseWant, *sac, *huyen, *hoi, *nga, *nang;
+    };
+    static const SeriesCase seriesCases[] = {
+        {"bai",      "bai",      "bái",      "bài",      "bải",      "bãi",      "bại"},
+        {"bao",      "bao",      "báo",      "bào",      "bảo",      "bão",      "bạo"},
+        {"bau",      "bau",      "báu",      "bàu",      "bảu",      "bãu",      "bạu"},
+        {"bay",      "bay",      "báy",      "bày",      "bảy",      "bãy",      "bạy"},
+        {"caau",     "câu",      "cấu",      "cầu",      "cẩu",      "cẫu",      "cậu"},
+        {"caay",     "cây",      "cấy",      "cầy",      "cẩy",      "cẫy",      "cậy"},
+        {"beo",      "beo",      "béo",      "bèo",      "bẻo",      "bẽo",      "bẹo"},
+        {"keeu",     "kêu",      "kếu",      "kều",      "kểu",      "kễu",      "kệu"},
+        {"bia",      "bia",      "bía",      "bìa",      "bỉa",      "bĩa",      "bịa"},
+        {"kieem",    "kiêm",     "kiếm",     "kiềm",     "kiểm",     "kiễm",     "kiệm"},
+        {"kieen",    "kiên",     "kiến",     "kiền",     "kiển",     "kiễn",     "kiện"},
+        {"bieeu",    "biêu",     "biếu",     "biều",     "biểu",     "biễu",     "biệu"},
+        {"chieeu",   "chiêu",    "chiếu",    "chiều",    "chiểu",    "chiễu",    "chiệu"},
+        {"nhieeu",   "nhiêu",    "nhiếu",    "nhiều",    "nhiểu",    "nhiễu",    "nhiệu"},
+        {"tieeu",    "tiêu",     "tiếu",     "tiều",     "tiểu",     "tiễu",     "tiệu"},
+        {"trieeu",   "triêu",    "triếu",    "triều",    "triểu",    "triễu",    "triệu"},
+        {"xiu",      "xiu",      "xíu",      "xìu",      "xỉu",      "xĩu",      "xịu"},
+        {"hoa",      "hoa",      "hóa",      "hòa",      "hỏa",      "hõa",      "họa"},
+        {"khoe",     "khoe",     "khóe",     "khòe",     "khỏe",     "khõe",     "khọe"},
+        {"boi",      "boi",      "bói",      "bòi",      "bỏi",      "bõi",      "bọi"},
+        {"ngoai",    "ngoai",    "ngoái",    "ngoài",    "ngoải",    "ngoãi",    "ngoại"},
+        {"ngoay",    "ngoay",    "ngoáy",    "ngoày",    "ngoảy",    "ngoãy",    "ngoạy"},
+        {"ngoeo",    "ngoeo",    "ngoéo",    "ngoèo",    "ngoẻo",    "ngoẽo",    "ngoẹo"},
+        {"booi",     "bôi",      "bối",      "bồi",      "bổi",      "bỗi",      "bội"},
+        {"bowi",     "bơi",      "bới",      "bời",      "bởi",      "bỡi",      "bợi"},
+        {"mua",      "mua",      "múa",      "mùa",      "mủa",      "mũa",      "mụa"},
+        {"quaan",    "quân",     "quấn",     "quần",     "quẩn",     "quẫn",     "quận"},
+        {"huee",     "huê",      "huế",      "huề",      "huể",      "huễ",      "huệ"},
+        {"quee",     "quê",      "quế",      "quề",      "quể",      "quễ",      "quệ"},
+        {"tui",      "tui",      "túi",      "tùi",      "tủi",      "tũi",      "tụi"},
+        {"muoon",    "muôn",     "muốn",     "muồn",     "muổn",     "muỗn",     "muộn"},
+        {"tuooi",    "tuôi",     "tuối",     "tuồi",     "tuổi",     "tuỗi",     "tuội"},
+        {"thuowng",  "thương",   "thướng",   "thường",   "thưởng",   "thưỡng",   "thượng"},
+        {"thuow",    "thuơ",     "thuớ",     "thuờ",     "thuở",     "thuỡ",     "thuợ"},
+        {"thuy",     "thuy",     "thúy",     "thùy",     "thủy",     "thũy",     "thụy"},
+        {"quy",      "quy",      "quý",      "quỳ",      "quỷ",      "quỹ",      "quỵ"},
+        {"chuyeen",  "chuyên",   "chuyến",   "chuyền",   "chuyển",   "chuyễn",   "chuyện"},
+        {"quyeen",   "quyên",    "quyến",    "quyền",    "quyển",    "quyễn",    "quyện"},
+        {"nguyeen",  "nguyên",   "nguyến",   "nguyền",   "nguyển",   "nguyễn",   "nguyện"},
+        {"tuyeen",   "tuyên",    "tuyến",    "tuyền",    "tuyển",    "tuyễn",    "tuyện"},
+        {"thuyeen",  "thuyên",   "thuyến",   "thuyền",   "thuyển",   "thuyễn",   "thuyện"},
+        {"cuwa",     "cưa",      "cứa",      "cừa",      "cửa",      "cữa",      "cựa"},
+        {"cuwu",     "cưu",      "cứu",      "cừu",      "cửu",      "cữu",      "cựu"},
+        {"yeeu",     "yêu",      "yếu",      "yều",      "yểu",      "yễu",      "yệu"},
+        {"khuaay",   "khuây",    "khuấy",    "khuầy",    "khuẩy",    "khuẫy",    "khuậy"},
+        {"quaay",    "quây",     "quấy",     "quầy",     "quẩy",     "quẫy",     "quậy"},
+        {"xoawn",    "xoăn",     "xoắn",     "xoằn",     "xoẳn",     "xoẵn",     "xoặn"},
+        {"gia",      "gia",      "giá",      "già",      "giả",      "giã",      "giạ"},
+        {"qua",      "qua",      "quá",      "quà",      "quả",      "quã",      "quạ"},
+        {"yeen",     "yên",      "yến",      "yền",      "yển",      "yễn",      "yện"},
+    };
+    for (const auto &s : seriesCases)
+        checkToneSeries(s.baseKeys, s.baseWant, s.sac, s.huyen, s.hoi, s.nga, s.nang);
+
+    struct PairCase { const char *keys, *want; };
+    static const PairCase consonantCases[] = {
+        // 27 phụ âm đầu (b, c, ch, d, đ, g, gh, gi, h, k, kh, l, m, n, ng, ngh, nh,
+        // p, ph, qu, r, s, t, th, tr, v, x)
+        {"bas",   "bá"},   {"cas",   "cá"},   {"chas",  "chá"},  {"dams",  "dám"},
+        {"ddas",  "đá"},   {"gas",   "gá"},   {"ghes",  "ghé"},  {"gias",  "giá"},
+        {"has",   "há"},   {"kes",   "ké"},   {"khas",  "khá"},  {"las",   "lá"},
+        {"mas",   "má"},   {"nas",   "ná"},   {"ngas",  "ngá"},  {"nghes", "nghé"},
+        {"nhas",  "nhá"},  {"pas",   "pá"},   {"phas",  "phá"},  {"quas",  "quá"},
+        {"ras",   "rá"},   {"sas",   "sá"},   {"tas",   "tá"},   {"thas",  "thá"},
+        {"tras",  "trá"},  {"vas",   "vá"},   {"xas",   "xá"},
+        // 8 phụ âm cuối (c, ch, m, n, ng, nh, p, t)
+        {"bacs",  "bác"},  {"bachs", "bách"}, {"bams",  "bám"},  {"bans",  "bán"},
+        {"bangs", "báng"}, {"banhs", "bánh"}, {"bawps", "bắp"},  {"bats",  "bát"},
+    };
+    for (const auto &p : consonantCases) check(p.keys, p.want);
+
+    static const PairCase clusterCases[] = {
+        {"bieecs",   "biếc"},    {"bieecj",   "biệc"},    {"bieets",   "biết"},
+        {"bieetj",   "biệt"},    {"tieeps",   "tiếp"},    {"hieepj",   "hiệp"},
+        {"tieengs",  "tiếng"},   {"mieengs",  "miếng"},   {"chieecs",  "chiếc"},
+        {"thuoocs",  "thuốc"},   {"thuoocj",  "thuộc"},   {"dduowcj",  "được"},
+        {"nuowcs",   "nước"},    {"luowts",   "lướt"},    {"cuowis",   "cưới"},
+        {"muowif",   "mười"},    {"nguowif",  "người"},   {"ruowuj",   "rượu"},
+        {"huowu",    "hươu"},    {"buowir",   "bưởi"},    {"suowir",   "sưởi"},
+        {"tuowis",   "tưới"},    {"luowis",   "lưới"},    {"cuowif",   "cười"},
+        {"tuowi",    "tươi"},    {"dduowngf", "đường"},   {"truowngf", "trường"},
+        {"tuowngr",  "tưởng"},   {"duowngx",  "dưỡng"},   {"khuyur",   "khuỷu"},
+        {"khuya",    "khuya"},   {"quynhf",   "quỳnh"},   {"khuynhf",  "khuỳnh"},
+        {"quyts",    "quýt"},    {"duyeen",   "duyên"},   {"duyeejt",  "duyệt"},
+        {"quyeetj",  "quyệt"},   {"tuyeetj",  "tuyệt"},   {"huyeejn",  "huyện"},
+        {"luyeejn",  "luyện"},   {"khuyeen",  "khuyên"},  {"khuyeens", "khuyến"},
+        {"khuyeenf", "khuyền"},  {"khuyeenr", "khuyển"},  {"guwir",    "gửi"},
+        {"dduwa",    "đưa"},     {"dduwas",   "đứa"},     {"luwu",     "lưu"},
+        {"huwux",    "hữu"},     {"hoawcj",   "hoặc"},    {"khoawngs", "khoắng"},
+        {"khoanhr",  "khoảnh"},  {"gif",      "gì"},
+    };
+    for (const auto &p : clusterCases) check(p.keys, p.want);
+
+    // Ví dụ người dùng báo lỗi, chữ hoa, dấu câu, khoảng trắng và xóa lùi.
+    check("kieemr", "kiểm");
+    check("Kieemr", "Kiểm");
+    check("KIEEMR", "KIỂM");
+    check("nguyeenx", "nguyễn");
+    check("Nguyeenx", "Nguyễn");
+    check("NGUYEENX", "NGUYỄN");
+    check("kieemr tra", "kiểm tra");
+    check("Kieemr tra Nguyeenx", "Kiểm tra Nguyễn");
+    check("kieemr tra, nguyeenx!", "kiểm tra, nguyễn!");
+    check("kieemr  tra", "kiểm  tra");
+    check("kieemr\b", "kiể");
+    check("nguyeenx\b", "nguyễ");
+    check("kieemr tra\b", "kiểm tr");
+
     o.modernStyle = true;
     engine.configure(Method::Telex, Charset::Unicode, o);
     check("hoaf thuyr", "hoà thuỷ");
+    check("hoaf thuyr khoer", "hoà thuỷ khoẻ");
+    check("hoas", "hoá");
     o.modernStyle = false;
 
     o.spellCheck = false;
@@ -81,8 +233,12 @@ int main() {
     engine.configure(Method::VNI, Charset::Unicode, o);
     check("tie61ng Vie65t", "tiếng Việt");
     check("d9u7o72ng", "đường");
+    check("kie6m3", "kiểm");
+    check("nguye6n4", "nguyễn");
     engine.configure(Method::VIQR, Charset::Unicode, o);
     check("tie^'ng Vie^.t", "tiếng Việt");
+    check("kie^?m", "kiểm");
+    check("nguye^~n", "nguyễn");
     engine.configure(Method::SimpleTelex, Charset::Unicode, o);
     check("w tuw", "w tư");
 
