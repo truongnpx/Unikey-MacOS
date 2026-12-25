@@ -78,14 +78,20 @@ static void postKey(CGEventTapProxy proxy, CGKeyCode code, BOOL down) {
 }
 
 static void postChar(CGEventTapProxy proxy, const UniChar *chars, size_t n) {
-    for (int down = 1; down >= 0; down--) {
-        CGEventRef e = CGEventCreateKeyboardEvent(eventSource(), 0, down);
-        CGEventSetIntegerValueField(e, kCGEventSourceUserData, kSelfTag);
-        CGEventKeyboardSetUnicodeString(e, (UniCharCount)n, chars);
-        CGEventSetFlags(e, 0);
-        CGEventTapPostEvent(proxy, e);
-        CFRelease(e);
-    }
+    // Chỉ gán chuỗi Unicode cho sự kiện key-down. Key-up không cần (và một số
+    // app bị nhầm khi nhận Unicode trên sự kiện nhả phím).
+    CGEventRef down = CGEventCreateKeyboardEvent(eventSource(), 0, YES);
+    CGEventSetIntegerValueField(down, kCGEventSourceUserData, kSelfTag);
+    CGEventKeyboardSetUnicodeString(down, (UniCharCount)n, chars);
+    CGEventSetFlags(down, 0);
+    CGEventTapPostEvent(proxy, down);
+    CFRelease(down);
+
+    CGEventRef up = CGEventCreateKeyboardEvent(eventSource(), 0, NO);
+    CGEventSetIntegerValueField(up, kCGEventSourceUserData, kSelfTag);
+    CGEventSetFlags(up, 0);
+    CGEventTapPostEvent(proxy, up);
+    CFRelease(up);
 }
 
 static void sendResult(CGEventTapProxy proxy, const lux::Result &r) {
