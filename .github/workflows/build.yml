@@ -37,7 +37,11 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
-          if [ "$IS_TAG" = "true" ]; then export VERSION="${REF_NAME#v}"; fi
+          if [ "$IS_TAG" = "true" ]; then
+            export VERSION="${REF_NAME#v}"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            export VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          fi
           scripts/build_mac.sh
       - name: Kiểm tra bản build
         run: |
