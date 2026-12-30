@@ -104,6 +104,7 @@ enum VowelSeq {
   vs_oai,
   vs_oay,
   vs_oeo,
+  vs_oao, // LuxKey: ngoáo, khoào
   vs_uay,
   vs_uary,
   vs_uoi,

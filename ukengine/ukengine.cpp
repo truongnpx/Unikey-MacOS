@@ -133,6 +133,7 @@ VowelSeqInfo VSeqList[] = {
     {3, 1, 0, {vnl_o, vnl_a, vnl_i}, {vs_o, vs_oa, vs_oai}, -1, vs_nil, -1, vs_nil},
     {3, 1, 0, {vnl_o, vnl_a, vnl_y}, {vs_o, vs_oa, vs_oay}, -1, vs_nil, -1, vs_nil},  
     {3, 1, 0, {vnl_o, vnl_e, vnl_o}, {vs_o, vs_oe, vs_oeo}, -1, vs_nil, -1, vs_nil},
+    {3, 1, 0, {vnl_o, vnl_a, vnl_o}, {vs_o, vs_oa, vs_oao}, -1, vs_nil, -1, vs_nil}, // LuxKey
     {3, 0, 0, {vnl_u, vnl_a, vnl_y}, {vs_u, vs_ua, vs_uay}, -1, vs_uary, -1, vs_nil},
     {3, 1, 0, {vnl_u, vnl_ar, vnl_y}, {vs_u, vs_uar, vs_uary}, 1, vs_nil, -1, vs_nil},
     {3, 0, 0, {vnl_u, vnl_o, vnl_i}, {vs_u, vs_uo, vs_uoi}, -1, vs_uori, -1, vs_uhoi},
@@ -238,7 +239,7 @@ VCPair VCPairList [] = {
                  {vs_oa, cs_nh}, {vs_oa, cs_p}, {vs_oa, cs_t},
   {vs_oab, cs_c}, {vs_oab, cs_m}, {vs_oab, cs_n}, {vs_oab, cs_ng}, {vs_oab, cs_t},
 
-  {vs_oe, cs_n}, {vs_oe, cs_t},
+  {vs_oe, cs_n}, {vs_oe, cs_t}, {vs_oe, cs_m}, {vs_oe, cs_ng}, // LuxKey: ngoẻm, xoẻng
 
   {vs_ua, cs_n}, {vs_ua, cs_ng}, {vs_ua, cs_t},
   {vs_uar, cs_n}, {vs_uar, cs_ng}, {vs_uar, cs_t},
