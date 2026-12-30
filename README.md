@@ -42,6 +42,13 @@ Cửa sổ tự cập nhật khi bạn cấp xong. Biểu tượng trên thanh m
 | Gõ ra chữ thường, không có dấu | Kiểm tra biểu tượng đang là **V** (không phải E) và kiểu gõ là Telex. |
 | Muốn khởi động cùng máy | Bảng điều khiển → bật "Khởi động cùng macOS". |
 
+## Nhật ký sửa lỗi gõ
+- Sửa engine từ chối nhầm các vần `oao` (ngoáo, khoào), `oem` (ngoẻm) và `oeng` (xoẻng, loẻng): giờ gõ bình thường.
+- Gửi Unicode chỉ gắn vào sự kiện key-down, từng ký tự một qua `CGEventTapPostEvent`, tránh hỏng ký tự khi gõ nhanh.
+- Thêm bộ test gõ từng phím `tests/words.tsv` (4016 ca Telex/VNI: đặt dấu, đổi dấu, xóa dấu `z`, xóa lùi rồi gõ lại), chạy cùng ASan trong `scripts/test.sh` và CI.
+- Kiểu đặt dấu `hòa`/`hoà` là hai quy ước, chỉnh bằng "Đặt dấu kiểu mới".
+- Còn lỗi? Mở Issue kèm từ gõ sai, kết quả hiện ra, ứng dụng đang gõ và tốc độ gõ.
+
 ## Build
     scripts/test.sh        # kiểm thử lõi (Linux/macOS)
     scripts/build_mac.sh   # trên macOS: dist/LuxKey.app, .pkg, .dmg
